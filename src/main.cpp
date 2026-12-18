@@ -1,0 +1,113 @@
+#include <opencv2/opencv.hpp> 
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace cv;
+using namespace std;
+
+struct Peak
+{
+    int x, y; double d;
+};
+static Mat bk(const Mat& hsv, vector<vector<Point>>& contours){
+    Mat mask;
+    inRange(hsv, Scalar(22, 35, 90), Scalar(45, 190, 255), mask);
+    morphologyEx(mask, mask, MORPH_OPEN,getStructuringElement(MORPH_ELLIPSE,Size(3,3)));
+    morphologyEx(mask, mask, MORPH_CLOSE,getStructuringElement(MORPH_ELLIPSE,Size(5,5)));
+    findContours(mask, contours, RETR_EXTERNAL, CHAIN_APPROX_SIMPLE);
+    Mat filled = Mat::zeros(mask.size(),CV_8U);
+    if (!contours.empty()){
+        drawContours(filled, contours, -1, Scalar(255), FILLED);
+    }
+    return filled;
+}
+static double es(const Mat& mask,const vector<vector<Point>>& contours){
+    Mat dtR;
+    distanceTransform(mask, dtR, DIST_L2, 5);
+    vector<double>rs;
+    for (size_t i = 0;i<contours.size();++i){
+        const double a = contourArea(contours[i]);
+        const double p = arcLength(contours[i],true);
+        if(a < 60 || p <= 0)continue;
+        if(4.0 * CV_PI * a / (p * p) < 0.72) continue;
+        Mat m = Mat::zeros(mask.size(), CV_8U);
+        drawContours(m, contours, (int)i, Scalar(255), FILLED);
+        double mx = 0;
+         minMaxLoc(dtR, nullptr, &mx, nullptr, nullptr, m);
+         rs.push_back(mx);
+    }
+    if(rs.empty()) return 0.0;
+    sort(rs.begin(),rs.end());
+    return rs[rs.size()/2];
+}
+static vector<Peak> disn(const Mat&mask , double r){
+    
+    Mat dtP;
+    distanceTransform(mask, dtP, DIST_L2, 5);
+    const int k = max(3,(int)lround(r)|1);
+    Mat dil;
+    dilate(dtP, dil, getStructuringElement(MORPH_ELLIPSE, Size(k,k)));
+    Mat peaks = (dtP>=dil-1e-3) & (dtP >= 0.5 * r) &(dtP<=1.6 * r);
+    peaks.convertTo(peaks, CV_8U, 1.0);     
+    Mat lab, stats, cent;
+    const int n = connectedComponentsWithStats(peaks, lab, stats, cent, 8, CV_32S);
+    vector<Peak> cand;
+    for (int i = 1;i<n;i++){
+        const int x = (int)cent.at<double>(i, 0),y = (int)cent.at<double>(i, 1);
+        cand.push_back({x,y, (double)dtP.at<float>(y,x)});
+    }
+    vector<Peak>kpt;
+    while (!cand.empty()){
+        size_t bt = 0;
+        for(size_t i = 1; i < cand.size();++i)
+            if(cand[i].d>cand[bt].d) bt = i;
+        const Peak p = cand[bt];
+        cand.erase(cand.begin() + (long)bt);
+        bool m = true;
+        for (const Peak& q:kpt){
+            const double dx = p.x-q.x, dy = p.y-q.y;
+            if(dx * dx + dy *dy < (0.85 * r)*(0.85 * r)){ m=false;break; }
+        }
+        if(m) kpt.push_back(p);
+    }
+    return kpt;
+}
+ int main (int argc, char** argv){
+    cout << "opencv" << CV_VERSION <<  endl;
+    const string path = (argc > 1) ? argv[1]:"data/images/test5.png";
+    const string outPath = (argc > 2) ? argv[2] : "data/results/result7.png";
+    bool showGui = true;
+    if (argc > 3 && string(argv[3]) == "--nogui") showGui = false;
+    Mat img = imread(path);
+    if(img.empty()){
+        cerr << "读不到图片"<< path<< endl;
+        return -1;
+    }
+    cout << img.cols << "x" << img.rows << "img.channels()" << endl;
+
+    Mat hsv, gray, lap;
+    cvtColor(img, hsv, COLOR_BGR2HSV);
+    vector<vector<Point>> contours;
+    Mat mask = bk(hsv,contours);
+    const double r = es(mask, contours);
+    if (r<=0){cout<<"炸单" <<endl;return 0;}
+    vector <Peak> balls=disn(mask,r);
+    Mat out=img.clone();
+    for(const Peak&p:balls)
+    circle(out, Point(p.x,p.y),cvRound(r),Scalar(0,0,255),2); 
+    putText(out, "count = " + to_string(balls.size()), Point(10, 30),
+            FONT_HERSHEY_SIMPLEX, 0.9, Scalar(0, 0, 0), 2);
+    imwrite(outPath, out);
+    cout << "单颗半径 r = " << r << ", 候选数 = " << balls.size() << endl;
+    cout << "结果已保存: " << outPath << endl;
+
+    if (showGui) {
+        imshow("mask", mask);
+        imshow("result", out);
+        waitKey(0);
+    }
+    return 0;
+ }
