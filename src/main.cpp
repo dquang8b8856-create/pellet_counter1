@@ -43,7 +43,7 @@ static double es(const Mat& mask,const vector<vector<Point>>& contours){
     sort(rs.begin(),rs.end());
     return rs[rs.size()/2];
 }
-static vector<Point> disn(const Mat&mask, const Mat& lp, double r){
+static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r){
     vector<Point>balls;
     Mat dtP;
     distanceTransform(mask, dtP, DIST_L2, 5);
@@ -87,17 +87,25 @@ static vector<Point> disn(const Mat&mask, const Mat& lp, double r){
          const int aN = countNonZero(an);
         if (aN == 0) continue;
         const double rg = countNonZero(mask & an) / (double)countNonZero(an);
-          if (rg > 0.92) continue;
+          //if (rg > 0.92) continue;
         const double eg = mean(lp, dc)[0];
-        if(eg>30)continue;
-        balls.push_back(Point(p.x, p.y));         
+        Scalar mh, sh;
+        meanStdDev(vx, mh, sh, dc);
+        const double Hm = mh[0], Hsd= sh[0],Vm=mh[2];
+        bool n = true; 
+        if(rg <= 0.45 && eg <= 25 && Hsd <= 3.1 && Hm >= 25){n=true;balls.push_back(Point(p.x, p.y));;}
+        else{
+            if(rg <= 0.92 && eg <= 25 && Hsd <= 3.1 &&
+                Hm >= 12 && Hm <= 23 && Vm >= 90 && Vm <= 170){balls.push_back(Point(p.x, p.y));};
+        }
+        //balls.push_back(Point(p.x, p.y));         
     }
     return balls;
 }
  int main (int argc, char** argv){
     cout << "opencv" << CV_VERSION <<  endl;
-    const string path = (argc > 1) ? argv[1]:"data/images/test5.png";
-    const string outPath = (argc > 2) ? argv[2] : "data/results/result5.png";
+    const string path = (argc > 1) ? argv[1]:"data/images/test4.png";
+    const string outPath = (argc > 2) ? argv[2] : "data/results/result4.png";
     bool showGui = true;
     if (argc > 3 && string(argv[3]) == "--nogui") showGui = false;
     Mat img = imread(path);
@@ -116,7 +124,7 @@ static vector<Point> disn(const Mat&mask, const Mat& lp, double r){
     Mat mask = bk(vx,contours);
     const double r = es(mask, contours);
     if (r<=0){cout<<"炸单" <<endl;return 0;}
-    vector <Point> balls=disn(mask,lp,r);
+    vector <Point> balls=disn(mask,vx,lp,r);
     Mat out=img.clone();
     for(const Point&p : balls)
     circle(out, p,cvRound(r),Scalar(0,0,255),2); 
