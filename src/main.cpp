@@ -93,7 +93,7 @@ static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r)
         meanStdDev(vx, mh, sh, dc);
         const double Hm = mh[0], Hsd= sh[0],Vm=mh[2];
         bool n = true; 
-        if(rg <= 0.45 && eg <= 25 && Hsd <= 3.1 && Hm >= 25){n=true;balls.push_back(Point(p.x, p.y));;}
+        if(eg<=25&&(rg<=0.45||(rg<=0.92&&Hsd<=3.1&&Hm>=25))){balls.push_back(Point(p.x,p.y));}
         else{
             if(rg <= 0.92 && eg <= 25 && Hsd <= 3.1 &&
                 Hm >= 12 && Hm <= 23 && Vm >= 90 && Vm <= 170){balls.push_back(Point(p.x, p.y));};
@@ -104,8 +104,8 @@ static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r)
 }
  int main (int argc, char** argv){
     cout << "opencv" << CV_VERSION <<  endl;
-    const string path = (argc > 1) ? argv[1]:"data/images/test4.png";
-    const string outPath = (argc > 2) ? argv[2] : "data/results/result4.png";
+    const string path = (argc > 1) ? argv[1]:"data/images/test5.png";
+    const string outPath = (argc > 2) ? argv[2] : "data/results/result5.png";
     bool showGui = true;
     if (argc > 3 && string(argv[3]) == "--nogui") showGui = false;
     Mat img = imread(path);
