@@ -12,9 +12,9 @@ struct Peak
 {
     int x, y; double d;
 };
-static Mat bk(const Mat& hsv, vector<vector<Point>>& contours){
+static Mat bk(const Mat& hsv,const Scalar & lo,const Scalar & hi, vector<vector<Point>>& contours){
     Mat mask;
-    inRange(hsv, Scalar(22, 35, 90), Scalar(45, 190, 255), mask);
+    inRange(hsv, lo, hi, mask);
     morphologyEx(mask, mask, MORPH_OPEN,getStructuringElement(MORPH_ELLIPSE,Size(3,3)));
     morphologyEx(mask, mask, MORPH_CLOSE,getStructuringElement(MORPH_ELLIPSE,Size(5,5)));
     findContours(mask, contours, RETR_EXTERNAL, CHAIN_APPROX_SIMPLE);
@@ -43,7 +43,7 @@ static double es(const Mat& mask,const vector<vector<Point>>& contours){
     sort(rs.begin(),rs.end());
     return rs[rs.size()/2];
 }
-static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r){
+static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r,bool darkPass){
     vector<Point>balls;
     Mat dtP;
     distanceTransform(mask, dtP, DIST_L2, 5);
@@ -69,7 +69,7 @@ static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r)
         bool m = true;
         for (const Peak& q:kpt){
             const double dx = p.x-q.x, dy = p.y-q.y;
-            if(dx * dx + dy *dy < (0.85 * r)*(0.85 * r)){ m=false;break; }
+            if(dx * dx + dy *dy < (0.85 * r)*(0.85 * r)){ m=false;break;}
         }
         if(m) kpt.push_back(p);
     }
@@ -92,28 +92,45 @@ static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r)
         Scalar mh, sh;
         meanStdDev(vx, mh, sh, dc);
         const double Hm = mh[0], Hsd= sh[0],Vm=mh[2];
-        bool n = true; 
-        if(eg<=25&&(rg<=0.45||(rg<=0.92&&Hsd<=3.1&&Hm>=25))){balls.push_back(Point(p.x,p.y));}
-        else{
+        bool n = true;
+        if(darkPass) {
             if(rg <= 0.92 && eg <= 25 && Hsd <= 3.1 &&
                 Hm >= 12 && Hm <= 23 && Vm >= 90 && Vm <= 170){balls.push_back(Point(p.x, p.y));};
+        }else{
+            if(eg<=25&&(rg<=0.45||(rg<=0.92&&Hsd<=3.1&&Hm>=25))){balls.push_back(Point(p.x,p.y));}
         }
         //balls.push_back(Point(p.x, p.y));         
     }
     return balls;
 }
+static void addbk(const Mat& vx, const Mat& lp,double r,vector<Point>& balls){
+    vector<vector<Point>>addContours;
+    Mat addmask = bk(vx, Scalar(12,45,90),Scalar(23,190,255),addContours);
+    vector<Point> dark = disn(addmask,vx,lp,r,true);
+    for(const Point&b:dark){
+        bool ne = false;
+        for(const Point& q : balls){
+            const double dx = b.x-q.x, dy = b.y-q.y;
+            if(dx * dx + dy * dy < (0.8 * r) * (0.8 * r)){
+                ne = true;
+                break;
+            }
+        }
+        if(!ne)balls.push_back(b);
+    }
+}
 static bool byd(const Point&a,const Point&b){if(a.y != b.y)return a.y<b.y;return a.x<b.x;}
  int main (int argc, char** argv){
     cout << "opencv" << CV_VERSION <<  endl;
-    const string path = (argc > 1) ? argv[1]:"data/images/test5.png";
-    const string outPath = (argc > 2) ? argv[2] : "data/results/result5.png";
+    const string path = (argc > 1) ? argv[1]:"data/images/test1.png";
+    const string outPath = (argc > 2) ? argv[2] : "data/results/result1.png";
     bool showGui = true;
     if (argc > 3 && string(argv[3]) == "--nogui") showGui = false;
     Mat img = imread(path);
     if(img.empty()){
         cerr << "读不到图片"<< path<< endl;
         return -1;
-    }
+    } 
     cout << img.cols << "x" << img.rows << "img.channels()" << endl;
 
     Mat vx, yx, lp;
@@ -122,10 +139,11 @@ static bool byd(const Point&a,const Point&b){if(a.y != b.y)return a.y<b.y;return
     Laplacian(yx, lp, CV_32F, 3);
     lp = abs(lp);
     vector<vector<Point>> contours;
-    Mat mask = bk(vx,contours);
+    Mat mask = bk(vx,Scalar(22,35,90),Scalar(45,190,255),contours);
     const double r = es(mask, contours);
     if (r<=0){cout<<"炸单" <<endl;return 0;}
-    vector <Point> balls=disn(mask,vx,lp,r);
+    vector <Point> balls=disn(mask,vx,lp,r,false);
+    addbk(vx,lp,r,balls);
     sort(balls.begin(),balls.end(),byd);
     Mat out=img.clone();
     for(const Point&p : balls)
