@@ -43,7 +43,7 @@ static double es(const Mat& mask,const vector<vector<Point>>& contours){
     sort(rs.begin(),rs.end());
     return rs[rs.size()/2];
 }
-static vector<Point> disn(const Mat&mask ,  double r, bool drakPass){
+static vector<Point> disn(const Mat&mask, const Mat& lp, double r){
     vector<Point>balls;
     Mat dtP;
     distanceTransform(mask, dtP, DIST_L2, 5);
@@ -75,8 +75,6 @@ static vector<Point> disn(const Mat&mask ,  double r, bool drakPass){
     }
     for(const Peak&p : kpt){
         if(p.d < 0.85 * r || p.d > 1.3*r)continue;
-        // 圆心处小圆盘的掩膜填充率检测：
-        // 以候选圆心为中心、半径 0.75r 的圆盘内，mask 覆盖率需 ≥ 0.85。
         Mat dc = Mat::zeros(mask.size(),CV_8U);
         circle(dc,Point(p.x,p.y), (int)(0.75 * r),Scalar(255),FILLED);
         const int dN = countNonZero(dc);
@@ -90,17 +88,16 @@ static vector<Point> disn(const Mat&mask ,  double r, bool drakPass){
         if (aN == 0) continue;
         const double rg = countNonZero(mask & an) / (double)countNonZero(an);
           if (rg > 0.92) continue;
-        balls.push_back(Point(p.x, p.y));
-        
-
-         
+        const double eg = mean(lp, dc)[0];
+        if(eg>30)continue;
+        balls.push_back(Point(p.x, p.y));         
     }
     return balls;
 }
  int main (int argc, char** argv){
     cout << "opencv" << CV_VERSION <<  endl;
     const string path = (argc > 1) ? argv[1]:"data/images/test5.png";
-    const string outPath = (argc > 2) ? argv[2] : "data/results/result7.png";
+    const string outPath = (argc > 2) ? argv[2] : "data/results/result5.png";
     bool showGui = true;
     if (argc > 3 && string(argv[3]) == "--nogui") showGui = false;
     Mat img = imread(path);
@@ -110,13 +107,16 @@ static vector<Point> disn(const Mat&mask ,  double r, bool drakPass){
     }
     cout << img.cols << "x" << img.rows << "img.channels()" << endl;
 
-    Mat hsv, gray, lap;
-    cvtColor(img, hsv, COLOR_BGR2HSV);
+    Mat vx, yx, lp;
+    cvtColor(img, vx, COLOR_BGR2HSV);
+    cvtColor(img, yx, COLOR_BGR2GRAY);
+    Laplacian(yx, lp, CV_32F, 3);
+    lp = abs(lp);
     vector<vector<Point>> contours;
-    Mat mask = bk(hsv,contours);
+    Mat mask = bk(vx,contours);
     const double r = es(mask, contours);
     if (r<=0){cout<<"炸单" <<endl;return 0;}
-    vector <Point> balls=disn(mask,r,false);
+    vector <Point> balls=disn(mask,lp,r);
     Mat out=img.clone();
     for(const Point&p : balls)
     circle(out, p,cvRound(r),Scalar(0,0,255),2); 
