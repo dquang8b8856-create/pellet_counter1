@@ -43,7 +43,7 @@ static double es(const Mat& mask,const vector<vector<Point>>& contours){
     sort(rs.begin(),rs.end());
     return rs[rs.size()/2];
 }
-static vector<Point> disn(const Mat&mask ,  double r){
+static vector<Point> disn(const Mat&mask ,  double r, bool drakPass){
     vector<Point>balls;
     Mat dtP;
     distanceTransform(mask, dtP, DIST_L2, 5);
@@ -83,7 +83,17 @@ static vector<Point> disn(const Mat&mask ,  double r){
         if(dN==0)continue;
         const double fl = countNonZero(mask & dc) / (double)dN;
         if(fl< 0.85)continue;
-        balls.push_back(Point(p.x,p.y)); 
+        Mat an = Mat::zeros(mask.size(), CV_8U);
+        circle(an, Point(p.x, p.y), (int)(1.45 * r), Scalar(255), FILLED);
+        circle(an, Point(p.x, p.y), (int)(1.1*r),Scalar(0), FILLED);
+         const int aN = countNonZero(an);
+        if (aN == 0) continue;
+        const double rg = countNonZero(mask & an) / (double)countNonZero(an);
+          if (rg > 0.92) continue;
+        balls.push_back(Point(p.x, p.y));
+        
+
+         
     }
     return balls;
 }
@@ -106,7 +116,7 @@ static vector<Point> disn(const Mat&mask ,  double r){
     Mat mask = bk(hsv,contours);
     const double r = es(mask, contours);
     if (r<=0){cout<<"炸单" <<endl;return 0;}
-    vector <Point> balls=disn(mask,r);
+    vector <Point> balls=disn(mask,r,false);
     Mat out=img.clone();
     for(const Point&p : balls)
     circle(out, p,cvRound(r),Scalar(0,0,255),2); 
