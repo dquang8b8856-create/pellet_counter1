@@ -43,8 +43,8 @@ static double es(const Mat& mask,const vector<vector<Point>>& contours){
     sort(rs.begin(),rs.end());
     return rs[rs.size()/2];
 }
-static vector<Peak> disn(const Mat&mask , double r){
-    
+static vector<Point> disn(const Mat&mask ,  double r){
+    vector<Point>balls;
     Mat dtP;
     distanceTransform(mask, dtP, DIST_L2, 5);
     const int k = max(3,(int)lround(r)|1);
@@ -73,7 +73,19 @@ static vector<Peak> disn(const Mat&mask , double r){
         }
         if(m) kpt.push_back(p);
     }
-    return kpt;
+    for(const Peak&p : kpt){
+        if(p.d < 0.85 * r || p.d > 1.3*r)continue;
+        // 圆心处小圆盘的掩膜填充率检测：
+        // 以候选圆心为中心、半径 0.75r 的圆盘内，mask 覆盖率需 ≥ 0.85。
+        Mat dc = Mat::zeros(mask.size(),CV_8U);
+        circle(dc,Point(p.x,p.y), (int)(0.75 * r),Scalar(255),FILLED);
+        const int dN = countNonZero(dc);
+        if(dN==0)continue;
+        const double fl = countNonZero(mask & dc) / (double)dN;
+        if(fl< 0.85)continue;
+        balls.push_back(Point(p.x,p.y)); 
+    }
+    return balls;
 }
  int main (int argc, char** argv){
     cout << "opencv" << CV_VERSION <<  endl;
@@ -94,10 +106,10 @@ static vector<Peak> disn(const Mat&mask , double r){
     Mat mask = bk(hsv,contours);
     const double r = es(mask, contours);
     if (r<=0){cout<<"炸单" <<endl;return 0;}
-    vector <Peak> balls=disn(mask,r);
+    vector <Point> balls=disn(mask,r);
     Mat out=img.clone();
-    for(const Peak&p:balls)
-    circle(out, Point(p.x,p.y),cvRound(r),Scalar(0,0,255),2); 
+    for(const Point&p : balls)
+    circle(out, p,cvRound(r),Scalar(0,0,255),2); 
     putText(out, "count = " + to_string(balls.size()), Point(10, 30),
             FONT_HERSHEY_SIMPLEX, 0.9, Scalar(0, 0, 0), 2);
     imwrite(outPath, out);
