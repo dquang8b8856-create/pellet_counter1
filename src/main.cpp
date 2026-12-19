@@ -102,6 +102,7 @@ static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r)
     }
     return balls;
 }
+static bool byd(const Point&a,const Point&b){if(a.y != b.y)return a.y<b.y;return a.x<b.x;}
  int main (int argc, char** argv){
     cout << "opencv" << CV_VERSION <<  endl;
     const string path = (argc > 1) ? argv[1]:"data/images/test5.png";
@@ -125,11 +126,13 @@ static vector<Point> disn(const Mat&mask, const Mat&vx, const Mat& lp, double r)
     const double r = es(mask, contours);
     if (r<=0){cout<<"炸单" <<endl;return 0;}
     vector <Point> balls=disn(mask,vx,lp,r);
+    sort(balls.begin(),balls.end(),byd);
     Mat out=img.clone();
     for(const Point&p : balls)
     circle(out, p,cvRound(r),Scalar(0,0,255),2); 
     putText(out, "count = " + to_string(balls.size()), Point(10, 30),
             FONT_HERSHEY_SIMPLEX, 0.9, Scalar(0, 0, 0), 2);
+    for(size_t i = 0;i<balls.size();i++){circle(out, balls[i], cvRound(r),Scalar(0,0,255),2);putText(out,to_string(i + 1),Point(balls[i].x-5,balls[i].y+5),FONT_HERSHEY_SIMPLEX,0.45,Scalar(255,0,0),1);}
     imwrite(outPath, out);
     cout << "单颗半径 r = " << r << ", 候选数 = " << balls.size() << endl;
     cout << "结果已保存: " << outPath << endl;
