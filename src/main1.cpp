@@ -12,7 +12,6 @@ struct Peak
 {
     int x, y; double d;//(x,y) 圆心坐标;d该点的距离变换值，近似为球半径
 };
-//go_jian_yan_mo:HSV inRange → 开运算去噪 → 闭运算补缺口 → 提取外轮廓 → 填洞
 static Mat go_jian_yan_mo(const Mat& hsv,const Scalar & lo,const Scalar & hi, vector<vector<Point>>& contours){
     Mat mask;
     inRange(hsv, lo, hi, mask);
@@ -46,7 +45,7 @@ static double ban_jing_gu_ji(const Mat& mask,const vector<vector<Point>>& contou
         drawContours(m, contours, (int)i, Scalar(255), FILLED);
         double mx = 0;
          minMaxLoc(dtR, nullptr, &mx, nullptr, nullptr, m);
-         rs.push_back(mx);// 取轮廓内部 DT 最大值，近似为单球半径
+         rs.push_back(mx);// 取轮廓内部DT最大值，近似为单球半径
     }
     if(rs.empty()) return 0.0;
     sort(rs.begin(),rs.end());
@@ -115,13 +114,10 @@ static vector<Point> qiu_jian_ce(const Mat&mask, const Mat&hsv, const Mat& lp, d
     }
     return balls;
 }
-//暗色球补检：
-//使用 H 12~23, S 45~190, V >= 90 的暗色掩膜检测偏暗黄绿球，
-// 再按 0.8r 与主球去重合并。
-static void tian_jia_an_se_qiu_jian_ce(const Mat& vx, const Mat& lp,double r,vector<Point>& balls){
+static void tian_jia_an_se_qiu_jian_ce(const Mat& hsv, const Mat& lap,double r,vector<Point>& balls){
     vector<vector<Point>>addContours;
-    Mat addmask = go_jian_yan_mo(vx, Scalar(12,45,90),Scalar(23,190,255),addContours);
-    vector<Point> dark = qiu_jian_ce(addmask,vx,lp,r,true); // 暗色球使用 darkPass=true 的校验条件
+    Mat addmask = go_jian_yan_mo(hsv, Scalar(12,45,90),Scalar(23,190,255),addContours);
+    vector<Point> dark = qiu_jian_ce(addmask,hsv,lap,r,true); // 暗色球使用 darkPass=true 的校验条件
     for(const Point&b:dark){
         bool ne = false;// 与已有主球去重，距离小于 0.8r 视为同一颗球
         for(const Point& q : balls){
@@ -134,34 +130,30 @@ static void tian_jia_an_se_qiu_jian_ce(const Mat& vx, const Mat& lp,double r,vec
         if(!ne)balls.push_back(b);
     }
 }
-// 在S通道上进行Hough圆检测
-// 使用 S 通道是因为绿色球的饱和度与白球/背景差异更明显
-// 高斯模糊用于抑制噪声
-// 返回 vector<Vec3f>，每个元素为 (x, y, radius)。
 static vector<Vec3f>cha_yuan_jian_ce(const Mat& hsv,double r){
     Mat channels[3];
     split(hsv,channels);
-    Mat manbo;
-    GaussianBlur(channels[1],manbo,Size(5,5),0);
+    Mat satBlur;
+    GaussianBlur(channels[1],satBlur,Size(5,5),0);
     vector<Vec3f>circles;
-    HoughCircles(manbo,circles,HOUGH_GRADIENT,1.2,max(5,(int)(1.5 * r)),80,20,max(3,(int)(0.7 * r)),(int)(1.3 * r));
+    HoughCircles(satBlur,circles,HOUGH_GRADIENT,1.2,max(5,(int)(1.5 * r)),80,20,max(3,(int)(0.7 * r)),(int)(1.3 * r));
     return circles;
 }
-static void addDimBalls(const Mat& hsv,const Mat& lap, double r, const vector<Vec3f>&circles,vector<Point>&balls){
+static void an_ruo_jian_ce(const Mat& hsv,const Mat& lap, double r, const vector<Vec3f>&circles,vector<Point>&balls){
     Mat maskDim = buildRawMask(hsv,Scalar(12,40,50),Scalar(23,200,255));  // 暗弱球掩膜，不填洞
     for(const Vec3f& c: circles){
         const int x = cvRound(c[0]);
         const int y = cvRound(c[1]);
-        if(x<0||y<0||x>=hsv.cols||y>=hsv.rows)continue; // 圆心越界检查
+        if(x<0||y<0||x>=hsv.cols||y>=hsv.rows)continue;
         Mat disc = Mat::zeros(hsv.size(),CV_8U);
         circle(disc,Point(x,y),(int)(0.75 * r),Scalar(255),FILLED);
-        const int gunmu = countNonZero(disc);
-        if(gunmu==0)continue;
-        if ((countNonZero(maskDim & disc) / (double)gunmu < 0.80) || (mean(lap, disc)[0] > 25)) continue;//暗弱掩膜填充率和圆内平滑度： 圆心0.75r圆盘再查填充率
+        const int gu = countNonZero(disc);
+        if(gu==0)continue;
+        if ((countNonZero(maskDim & disc) / (double)gu < 0.80) || (mean(lap, disc)[0] > 25)) continue;//暗弱掩膜填充率和圆内平滑度： 圆心0.75r圆盘再查填充率
          // 暗弱掩膜填充率 >= 0.80，且圆内平均边缘强度 <= 25
         Scalar mh,sh;
         meanStdDev(hsv,mh,sh,disc);
-        if(sh[0]>3.1||mh[0]<14||mh[0]>23||mh[1]<40||mh[2]>110){continue;}  // HSV统计：Hm 14~23，Sm >= 40，Vm <= 110，Hsd <= 3.1
+        if(sh[0]>3.1||mh[0]<14||mh[0]>23||mh[1]<40||mh[2]>110){continue;} 
         const Point p(x,y);
         bool nr = false;
         // 与已有球按 0.80r 去重
@@ -219,7 +211,7 @@ static bool pai_xu(const Point&a,const Point&b){if(a.y != b.y)return a.y<b.y;ret
     //Hough 圆检测
     const vector<Vec3f>hough = cha_yuan_jian_ce(hsv,r);
     //暗弱球补检
-    addDimBalls(hsv,lap,r,hough,balls);
+    an_ruo_jian_ce(hsv,lap,r,hough,balls);
     //Hough 圆心修正
     yuan_xin_xiu_zheng(hough, r, balls);
     //排序
