@@ -5,6 +5,30 @@
 - 依赖：OpenCV 4.6.0
 - 当前版本：src/main1.cpp
 - 构建目标：`pellet_v1`
+
+## 目录结构
+
+```text
+pellet_counter1/
+├── CMakeLists.txt                  # CMake 构建配置，目标 pellet_v1（src/main1.cpp）
+├── src/
+│   ├── main1.cpp                   # 最终版本源码
+│   └── main.cpp                    # 早期版本源码
+├── data/
+│   ├── images/                     # 测试图片 test1.png ~ test5.png
+│   └── results/                    # 检测结果图 result1.png ~ result5.png
+├── README.md                       # 项目说明与设计思路
+├── README.docx                     # README 的 Word 版本
+├── README.pdf                      # README 的 PDF 版本
+├── release/
+│   └── pellet_counter1_main1_release_20261220_final.zip  # 可运行交付包
+├── 记录.md                         # 开发过程记录
+├── build/                          # CMake 构建产物（不提交）
+└── .vscode/                        # 本地开发配置（不提交）
+```
+
+交付包内还包含 `SETUP.md`、`scripts/`、`Dockerfile`、`demo.mp4` 等文件，详见包内 `SETUP.md`。
+
 ## AI 使用与文献参考
 ### AI 使用（知识点提取）
 - 1、distanceTransform距离变换的用法
